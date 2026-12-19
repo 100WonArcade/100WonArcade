@@ -36,11 +36,31 @@ public static class MameRunner
         return res;
     }
 
-    public static Process Launch(string exe, string game)
+    public static Process Launch(string exe, string game) => LaunchArgs(exe, game);
+
+    /// <summary>Starts MAME with any command line (game plus options like -record).</summary>
+    public static Process LaunchArgs(string exe, string args)
     {
-        var p = Process.Start(Info(exe, game, false)) ?? throw new InvalidOperationException("mame did not start");
+        var p = Process.Start(Info(exe, args, false)) ?? throw new InvalidOperationException("mame did not start");
         p.EnableRaisingEvents = true;
         return p;
+    }
+
+    /// <summary>Output of "mame -verifyroms game".</summary>
+    public static async Task<string> VerifyAsync(string exe, string game, CancellationToken ct)
+    {
+        using var p = Process.Start(Info(exe, "-verifyroms " + game, true)) ?? throw new InvalidOperationException("mame did not start");
+        try
+        {
+            var text = await p.StandardOutput.ReadToEndAsync(ct);
+            await p.WaitForExitAsync(ct);
+            return text;
+        }
+        catch (OperationCanceledException)
+        {
+            try { p.Kill(); } catch (Exception) { }
+            throw;
+        }
     }
 
     /// <summary>Places where mame.exe usually sits, best guess first.</summary>

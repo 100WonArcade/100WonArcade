@@ -244,6 +244,36 @@ using (var fs = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "sample.xml
         Directory.Delete(dir, true);
     }
 }
+
+// ---------- Stage 4 ----------
+{
+    var good = RomAudit.Parse("romset gradius [nemesis] is good\n1 romsets found, 1 were OK.\n", "gradius");
+    Check(good.Status == "good" && good.Problems.Count == 0, "verifyroms: good");
+    var bad = RomAudit.Parse("kof98    : sp-s2.sp1 (131072 bytes) - NOT FOUND (BIOS)\nkof98    : 242-p1.p1 (2097152 bytes) - INCORRECT CHECKSUM:\nEXPECTED: CRC(1234)\nromset kof98 [neogeo] is bad\n0 romsets found, 0 were OK.\n", "kof98");
+    Check(bad.Status == "bad" && bad.Problems.Count == 2, "verifyroms: bad with 2 problems: " + string.Join(" | ", bad.Problems));
+    Check(RomAudit.Summary(bad).StartsWith("sp-s2.sp1 - NOT FOUND (BIOS)"), "audit summary readable: " + RomAudit.Summary(bad).Split('\n')[0]);
+    var missing = RomAudit.Parse("romset foo not found!\n", "foo");
+    Check(missing.Status == "missing", "verifyroms: not found");
+    var best = RomAudit.Parse("romset 1942 is best available\n", "1942");
+    Check(best.Status == "good", "verifyroms: best available counts as good");
+
+    Check(Recordings.GuessGame("sf2ce_20261219_183000.inp", null) == "sf2ce", "recording name -> game");
+    Check(Recordings.GuessGame("mk2_x_20261219_183000.inp", null) == "mk2_x", "game names with _ keep their _");
+    Check(Recordings.GuessGame("my_run.inp", new HashSet<string> { "my" }) == "my", "unknown file name falls back to known games");
+    Check(Recordings.NewFileName("sf2", new DateTime(2026, 12, 19, 18, 30, 5)) == "sf2_20261219_183005.inp", "new recording file name");
+    Check(Recordings.PlaybackArgs("sf2", "a.inp", "a.avi").Contains("-exit_after_playback") , "playback args exit at end");
+
+    var latest = UpdateCheck.ParseLatest("{\"tag_name\":\"v0.5.0\",\"html_url\":\"https://github.com/x/y/releases/tag/v0.5.0\"}");
+    Check(latest?.Tag == "v0.5.0", "release json parsed");
+    Check(UpdateCheck.IsNewer("v0.5.0", new Version(0, 4, 0, 0)) && !UpdateCheck.IsNewer("v0.4.0", new Version(0, 4, 0, 0)) && !UpdateCheck.IsNewer("v0.3.9", new Version(0, 4, 0)), "version compare");
+    Check(UpdateCheck.ParseLatest("{\"message\":\"Not Found\"}") == null, "no release -> no banner");
+
+    var st = new AuditStore();
+    st.Results["kof98"] = bad;
+    var gl = new List<GameInfo> { new() { Name = "kof98" }, new() { Name = "sf2" } };
+    st.ApplyTo(gl);
+    Check(gl[0].Audit == "bad" && gl[1].Audit == "", "audit applied to games");
+}
 Check(!Strings.MissingTranslations().Any(), "all 8 languages filled: " + string.Join(",", Strings.MissingTranslations()));
 Check(Strings.Format("ru", "ready", 40000, 2491, "0.289") .Contains("2,491"), "number format: " + Strings.Format("ru", "ready", 40000, 2491, "0.289"));
 if (args.Length > 0) { var sw = System.Diagnostics.Stopwatch.StartNew(); using var bs = File.OpenRead(args[0]); var big = MameXmlParser.Parse(bs); Console.WriteLine($"big: {big.MachinesSeen} machines, kept {big.Games.Count}, {sw.ElapsedMilliseconds} ms"); sw.Restart(); Storage.SaveCache("perf", big.Games); var l = Storage.LoadCache("perf"); Console.WriteLine($"cache round trip {sw.ElapsedMilliseconds} ms, {l!.Count}"); sw.Restart(); var q = GameQuery.Filter(big.Games, "game 12", false, false); Console.WriteLine($"search {sw.ElapsedMilliseconds} ms -> {q.Count}"); }

@@ -20,6 +20,9 @@ public sealed class AppSettings
     public string ArtType { get; set; } = "video";
     public string ArtRoot { get; set; } = "";
     public string InfoTab { get; set; } = "info";
+    public bool CheckUpdates { get; set; } = true;
+    public DateTime LastUpdateCheck { get; set; }
+    public string SkippedVersion { get; set; } = "";
     public string Background { get; set; } = "";
     public string BgMode { get; set; } = "tile";   // tile / fill / stretch
     public double BgDim { get; set; } = 0.35;

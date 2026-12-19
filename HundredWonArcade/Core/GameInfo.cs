@@ -27,6 +27,8 @@ public sealed class GameInfo
     [JsonIgnore] public string DisplayName { get => _display ?? Description; set => _display = value; }
     [JsonIgnore] public string DisplayMaker { get => _maker ?? Manufacturer; set => _maker = value; }
     string? _display, _maker;
+    /// <summary>Last ROM check: "" (not checked), good, bad, missing.</summary>
+    [JsonIgnore] public string Audit { get; set; } = "";
     [JsonIgnore] public bool IsClone => CloneOf.Length > 0;
     [JsonIgnore] public bool IsVertical => Rotate == 90 || Rotate == 270;
 }

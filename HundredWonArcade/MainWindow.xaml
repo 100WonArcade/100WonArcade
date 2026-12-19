@@ -14,6 +14,7 @@
     <local:SnapConverter x:Key="Snap"/>
     <local:SelectedShadowConverter x:Key="SelShadow"/>
     <local:OwnedOpacityConverter x:Key="OwnedOpacity"/>
+    <local:AuditDotConverter x:Key="AuditDot"/>
     <DrawingBrush x:Key="Scanlines" TileMode="Tile" Viewport="0,0,4,4" ViewportUnits="Absolute" Viewbox="0,0,4,4" ViewboxUnits="Absolute">
       <DrawingBrush.Drawing>
         <GeometryDrawing Brush="#000000">
@@ -60,6 +61,13 @@
             <TextBlock x:Name="SearchHint" Text="{Binding [search], Source={x:Static core:Loc.I}}" IsHitTestVisible="False"
                        Margin="14,0,14,3" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
           </Grid>
+          <Button x:Name="RandomButton" Style="{StaticResource Sticker}" Margin="0,0,12,0" Click="Random_Click"
+                  ToolTip="{Binding [randomTip], Source={x:Static core:Loc.I}}">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#x2684;" FontFamily="Segoe UI Symbol" FontSize="17" Margin="0,-2,6,0"/>
+              <TextBlock Text="{Binding [random], Source={x:Static core:Loc.I}}" FontWeight="Bold" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
           <RadioButton x:Name="ViewList" GroupName="view" Style="{StaticResource Chip}" Checked="ViewList_Checked"
                        Content="{Binding [list], Source={x:Static core:Loc.I}}"/>
           <RadioButton x:Name="ViewCard" GroupName="view" Style="{StaticResource Chip}" Checked="ViewCard_Checked" Margin="0,0,14,0"
@@ -105,7 +113,17 @@
       </DockPanel>
 
       <!-- ===== Folder chips ===== -->
-      <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,16,0,14">
+      <DockPanel Grid.Row="1" Margin="0,16,0,14">
+      <Border x:Name="UpdateBanner" DockPanel.Dock="Right" Visibility="Collapsed" Background="{DynamicResource Accent}" CornerRadius="16" Padding="14,4,6,4" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock x:Name="UpdateText" Foreground="White" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+          <Button Style="{StaticResource Sticker}" MinHeight="30" Padding="10,2" Margin="0,0,6,0" Click="UpdateGet_Click"
+                  Content="{Binding [updateGet], Source={x:Static core:Loc.I}}"/>
+          <Button Style="{StaticResource Sticker}" MinHeight="30" Padding="10,2" Click="UpdateLater_Click"
+                  Content="{Binding [updateLater], Source={x:Static core:Loc.I}}"/>
+        </StackPanel>
+      </Border>
+      <StackPanel Orientation="Horizontal">
         <RadioButton x:Name="OwnedChip" GroupName="source" Style="{StaticResource Chip}" Checked="SourceChip_Checked"
                      Content="{Binding [owned], Source={x:Static core:Loc.I}}"/>
         <RadioButton x:Name="AllChip" GroupName="source" Style="{StaticResource Chip}" Checked="SourceChip_Checked"
@@ -116,6 +134,7 @@
           <TextBlock x:Name="ResultCount" FontWeight="Bold" Foreground="{DynamicResource Ink}"/>
         </Border>
       </StackPanel>
+      </DockPanel>
 
       <!-- ===== Main area ===== -->
       <Grid Grid.Row="2">
@@ -217,7 +236,7 @@
 
         <!-- list view -->
         <DockPanel x:Name="ListPanel" Grid.Column="2">
-          <Border DockPanel.Dock="Top" Background="{DynamicResource CardGlass}" CornerRadius="6,6,0,0" Padding="11,5,24,5">
+          <Border DockPanel.Dock="Top" Background="{DynamicResource CardGlass}" CornerRadius="6,6,0,0" Padding="27,5,24,5">
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*"/>
@@ -271,6 +290,9 @@
               </ListBox.ItemContainerStyle>
               <ListBox.ItemTemplate>
                 <DataTemplate DataType="{x:Type core:GameInfo}">
+                  <DockPanel>
+                  <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center"
+                           Fill="{Binding Audit, Converter={StaticResource AuditDot}}"/>
                   <Grid>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*"/>
@@ -283,6 +305,7 @@
                     <TextBlock Grid.Column="2" Text="{Binding DisplayMaker}" FontSize="12" Opacity="0.85" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
                     <TextBlock Grid.Column="3" Text="{Binding Year}" FontSize="12" Opacity="0.85" VerticalAlignment="Center"/>
                   </Grid>
+                  </DockPanel>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
@@ -362,6 +385,8 @@
                 <Image x:Name="SnapImage" Stretch="Uniform"/>
                 <MediaElement x:Name="Video" Stretch="Uniform" IsMuted="True" LoadedBehavior="Manual" UnloadedBehavior="Stop"
                               Visibility="Collapsed" MediaEnded="Video_MediaEnded" MediaFailed="Video_MediaFailed"/>
+                <TextBlock x:Name="SlotText" Visibility="Collapsed" FontFamily="{DynamicResource PixelFont}" FontSize="15" FontWeight="Bold"
+                           Foreground="#FFD23F" TextWrapping="Wrap" TextAlignment="Center" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 <Rectangle Fill="{StaticResource Scanlines}" Opacity="0.3" IsHitTestVisible="False"/>
               </Grid>
             </Border>
@@ -375,12 +400,17 @@
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*"/>
               <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
+            <Button x:Name="StartMenuButton" Grid.Column="1" Style="{StaticResource Sticker}" Width="42" Height="58" Margin="6,0,0,0" Padding="0"
+                    Background="#FFD23F" Foreground="#1A1A1A" Click="StartMenu_Click">
+              <TextBlock Text="&#x25BE;" FontSize="18" FontWeight="Bold"/>
+            </Button>
             <Button x:Name="StartButton" Style="{StaticResource Sticker}" Height="58" Background="#FFD23F" Foreground="#1A1A1A"
                     Click="Start_Click" ToolTip="{Binding [start], Source={x:Static core:Loc.I}}">
               <TextBlock Text="&#x25B6; START" FontFamily="{DynamicResource PixelFont}" FontSize="15"/>
             </Button>
-            <ToggleButton x:Name="FavButton" Grid.Column="1" Style="{StaticResource Sticker}" Width="58" Height="58" Margin="10,0,0,0" Padding="0"
+            <ToggleButton x:Name="FavButton" Grid.Column="2" Style="{StaticResource Sticker}" Width="58" Height="58" Margin="10,0,0,0" Padding="0"
                           Click="FavButton_Click" ToolTip="{Binding [favTip], Source={x:Static core:Loc.I}}">
               <TextBlock x:Name="FavIcon" Text="&#x2606;" FontSize="22" FontFamily="Segoe UI Symbol"/>
             </ToggleButton>
@@ -403,6 +433,7 @@
               <Ellipse x:Name="StatusDot" Width="10" Height="10" Margin="0,0,7,0" VerticalAlignment="Center"/>
               <TextBlock x:Name="StatusText" FontSize="13" FontWeight="Bold"/>
             </StackPanel>
+            <TextBlock x:Name="AuditText" FontSize="13" FontWeight="Bold" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
             <TextBlock x:Name="PlayText" FontSize="13" Foreground="{DynamicResource Muted}" Margin="0,6,0,0"/>
             <TextBlock x:Name="WarnText" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" Margin="0,8,0,0"/>
           </StackPanel>
@@ -414,7 +445,11 @@
 
       <!-- ===== Status bar ===== -->
       <Border Grid.Row="3" Margin="0,10,0,0" Background="{DynamicResource CardGlass}" CornerRadius="10" Padding="10,4" HorizontalAlignment="Left">
-        <TextBlock x:Name="StatusBar" FontSize="12" Foreground="{DynamicResource Ink}"/>
+        <StackPanel Orientation="Horizontal">
+          <TextBlock x:Name="StatusBar" FontSize="12" Foreground="{DynamicResource Ink}" VerticalAlignment="Center"/>
+          <Button x:Name="AuditStopButton" Style="{StaticResource Sticker}" MinHeight="26" Padding="10,0" Margin="12,0,0,0" FontSize="12"
+                  Visibility="Collapsed" Click="AuditStop_Click" Content="{Binding [auditStop], Source={x:Static core:Loc.I}}"/>
+        </StackPanel>
       </Border>
     </Grid>
 

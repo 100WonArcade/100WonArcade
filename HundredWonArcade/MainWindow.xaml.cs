@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Globalization;
 using System.Windows;
@@ -28,6 +29,11 @@ public partial class MainWindow : Window
     Dictionary<string, string>? _catver;
     InfoTexts _info = new();
     readonly Dictionary<string, NameTable> _names = new();
+    readonly AuditStore _audit = AuditStore.Load();
+    CancellationTokenSource? _auditCts;
+    readonly Random _rng = new();
+    DispatcherTimer? _slotTimer;
+    string _updateTag = "", _updateUrl = UpdateCheck.ReleasesPage;
     string _build = "";
     int _owned;
     int _perRow = 4;
@@ -119,6 +125,7 @@ public partial class MainWindow : Window
             _info = await Task.Run(() => InfoTexts.Load(dir));
             _all = games;
             ApplyNames();
+            _audit.ApplyTo(_all);
 
             RebuildTree();
             ApplyFilter();
@@ -126,6 +133,7 @@ public partial class MainWindow : Window
             if (last != null) Select(last, true);
             UpdateStatus();
             Overlay.Visibility = Visibility.Collapsed;
+            _ = CheckForUpdateAsync();
         }
         catch (Exception ex)
         {
@@ -150,6 +158,9 @@ public partial class MainWindow : Window
             Count = OwnedChip.IsChecked == true ? _owned : _all.Count,
         };
         roots.Insert(0, everything);
+        var badRoms = _all.Where(g => g.Audit is "bad" or "missing").ToList();
+        if (badRoms.Count > 0)
+            roots.Insert(3, new FolderNode { Key = "auditbad", Label = "\u26A0 " + Loc.I["fAuditBad"], Members = badRoms, Count = badRoms.Count });
 
         var allNodes = roots.SelectMany(r => r.SelfAndDescendants()).ToList();
         foreach (var n in allNodes)
@@ -388,8 +399,10 @@ public partial class MainWindow : Window
                 ApplyFilter();
             }));
         }
+        menu.Items.Add(Item(Loc.I["auditOne"], async () => await AuditAsync(new List<GameInfo> { g })));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("\u25B6 " + Loc.I["start"], StartSelected));
+        menu.Items.Add(Item(Loc.I["playStart"], () => StartSelected(false)));
+        menu.Items.Add(Item(Loc.I["recStart"], () => StartSelected(true)));
         return menu;
     }
 
@@ -481,6 +494,7 @@ public partial class MainWindow : Window
             TitleText.Text = Loc.I["noSelection"];
             InfoText.Text = "";
             PlayText.Text = "";
+            AuditText.Visibility = Visibility.Collapsed;
             StatusText.Text = "";
             StatusDot.Fill = Brushes.Transparent;
             WarnText.Text = "";
@@ -505,6 +519,14 @@ public partial class MainWindow : Window
         parts.Add(g.Name);
         InfoText.Text = string.Join("  ·  ", parts);
 
+        if (g.Audit.Length == 0) AuditText.Visibility = Visibility.Collapsed;
+        else
+        {
+            AuditText.Visibility = Visibility.Visible;
+            var detail = _audit.Results.TryGetValue(g.Name, out var ar) && g.Audit != "good" ? RomAudit.Summary(ar) : "";
+            AuditText.Text = Loc.I["audit_" + g.Audit] + (detail.Length > 0 ? "\n" + detail : "");
+            AuditText.Foreground = (Brush)new AuditDotConverter().Convert(g.Audit, typeof(Brush), "", CultureInfo.InvariantCulture);
+        }
         PlayText.Text = _ud.Plays.TryGetValue(g.Name, out var ps)
             ? Loc.I.F("playStats", ps.Count, ps.Last.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
             : Loc.I["neverPlayed"];
@@ -565,15 +587,25 @@ public partial class MainWindow : Window
 
     // ================= launching =================
 
-    void StartSelected()
+    void StartSelected() => StartSelected(false);
+
+    void StartSelected(bool record)
     {
         var g = Selection.I.Current;
         if (g == null) return;
         try
         {
-            var p = MameRunner.Launch(_s.MamePath, g.Name);
+            string? inp = null;
+            if (record)
+            {
+                inp = Recordings.NewFileName(g.Name, DateTime.Now);
+                var meta = Recordings.LoadMeta();
+                meta.Add(new Recording { File = inp, Game = g.Name, When = DateTime.Now, MameBuild = _build });
+                Recordings.SaveMeta(meta);
+            }
+            var p = inp == null ? MameRunner.Launch(_s.MamePath, g.Name) : MameRunner.LaunchArgs(_s.MamePath, Recordings.RecordArgs(g.Name, inp));
             Video.Pause();
-            StatusBar.Text = Loc.I.F("running", g.DisplayName);
+            StatusBar.Text = inp == null ? Loc.I.F("running", g.DisplayName) : Loc.I.F("recording", g.DisplayName);
             _ud.RecordPlay(g.Name, DateTime.Now);
             _ud.Save();
             ShowGame(g);
@@ -583,7 +615,8 @@ public partial class MainWindow : Window
                 p.Dispose();
                 Dispatcher.InvokeAsync(() =>
                 {
-                    StatusBar.Text = code == 0 ? Loc.I.F("exited", g.DisplayName) : Loc.I.F("launchFail", g.DisplayName) + $"  [{code}]";
+                    StatusBar.Text = code != 0 ? Loc.I.F("launchFail", g.DisplayName) + $"  [{code}]"
+                        : inp != null ? Loc.I.F("recSaved", inp) : Loc.I.F("exited", g.DisplayName);
                     RebuildTree();
                     if (_folder?.Key == "recent") ApplyFilter();
                     else ShowArt(Selection.I.Current);
@@ -717,12 +750,21 @@ public partial class MainWindow : Window
             Storage.SaveSettings(_s);
         }));
         menu.Items.Add(Item(Loc.I["rescan"], async () => await RecheckRomsAsync()));
+        menu.Items.Add(Item(Loc.I["auditAll"], async () => await AuditAsync(_all.Where(x => x.Owned).ToList())));
+        menu.Items.Add(Item(Loc.I["recMenu"], () =>
+            new RecordingsWindow(_s.MamePath, n => _all.FirstOrDefault(x => x.Name == n)?.DisplayName ?? n, _all.Select(x => x.Name).ToHashSet()) { Owner = this }.ShowDialog()));
         menu.Items.Add(Item(Loc.I["mImport"], ImportFolders));
         menu.Items.Add(Item(Loc.I.F("mImportNames", LangLabel.Text), ImportNames));
         menu.Items.Add(Item(Loc.I["mArtRoot"], ChooseArtRoot));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item(Loc.I["rebuild"], async () => { Storage.ClearCache(); await LoadGamesAsync(true); }));
         menu.Items.Add(Item(Loc.I["settings"], async () => { if (RunSetup()) await LoadGamesAsync(true); }));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item(Loc.I[_s.CheckUpdates ? "updOn" : "updOff"], () =>
+        {
+            _s.CheckUpdates = !_s.CheckUpdates;
+            if (!_s.CheckUpdates) UpdateBanner.Visibility = Visibility.Collapsed;
+        }, _s.CheckUpdates));
         menu.IsOpen = true;
     }
 
@@ -740,6 +782,11 @@ public partial class MainWindow : Window
         else if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control)
         {
             if (Selection.I.Current is GameInfo g) ToggleFavorite(g);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.R && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            Random_Click(this, new RoutedEventArgs());
             e.Handled = true;
         }
         else if (e.Key == Key.Escape && SearchBox.IsKeyboardFocused)
@@ -902,8 +949,129 @@ public partial class MainWindow : Window
         StatusBar.Text = Loc.I.F("artRootSet", _s.ArtRoot);
     }
 
+    // ================= stage 4: random, ROM check, START menu, updates =================
+
+    void Random_Click(object sender, RoutedEventArgs e)
+    {
+        if (_view.Count == 0 || _slotTimer != null) return;
+        var pick = _view[_rng.Next(_view.Count)];
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            Select(pick, true);
+            return;
+        }
+        // slot machine: titles flicker on the CRT, then stop on the pick
+        int ticks = 0;
+        Video.Pause();
+        SnapImage.Visibility = Visibility.Hidden;
+        NoSignal.Visibility = Visibility.Collapsed;
+        SlotText.Visibility = Visibility.Visible;
+        _slotTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(55) };
+        _slotTimer.Tick += (_, _) =>
+        {
+            ticks++;
+            if (ticks < 18)
+            {
+                SlotText.Text = _view[_rng.Next(_view.Count)].DisplayName;
+                return;
+            }
+            _slotTimer!.Stop();
+            _slotTimer = null;
+            SlotText.Visibility = Visibility.Collapsed;
+            SnapImage.Visibility = Visibility.Visible;
+            Select(pick, true);
+        };
+        _slotTimer.Start();
+    }
+
+    void StartMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selection.I.Current == null) return;
+        var menu = new ContextMenu { PlacementTarget = StartMenuButton, Placement = PlacementMode.Top };
+        menu.Items.Add(Item(Loc.I["playStart"], () => StartSelected(false)));
+        menu.Items.Add(Item(Loc.I["recStart"], () => StartSelected(true)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item(Loc.I["recMenu"], () =>
+            new RecordingsWindow(_s.MamePath, n => _all.FirstOrDefault(x => x.Name == n)?.DisplayName ?? n, _all.Select(x => x.Name).ToHashSet()) { Owner = this }.ShowDialog()));
+        menu.IsOpen = true;
+    }
+
+    /// <summary>Runs "mame -verifyroms" for each game, 4 at a time, with a stop button.</summary>
+    async Task AuditAsync(List<GameInfo> games)
+    {
+        if (games.Count == 0 || _auditCts != null) return;
+        _auditCts = new CancellationTokenSource();
+        var ct = _auditCts.Token;
+        AuditStopButton.Visibility = Visibility.Visible;
+        int done = 0, ok = 0, bad = 0;
+        StatusBar.Text = Loc.I.F("auditing", 0, games.Count);
+        var exe = _s.MamePath;
+        using var gate = new SemaphoreSlim(Math.Clamp(Environment.ProcessorCount / 2, 2, 4));
+        var tasks = games.Select(async g =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                var output = await MameRunner.VerifyAsync(exe, g.Name, ct);
+                var r = RomAudit.Parse(output, g.Name);
+                lock (_audit) _audit.Results[g.Name] = r;
+                g.Audit = r.Status;
+                if (r.Status == "good") Interlocked.Increment(ref ok); else Interlocked.Increment(ref bad);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception) { }
+            finally
+            {
+                gate.Release();
+                int n = Interlocked.Increment(ref done);
+                _ = Dispatcher.InvokeAsync(() => { if (_auditCts != null) StatusBar.Text = Loc.I.F("auditing", n, games.Count); });
+            }
+        }).ToList();
+        try { await Task.WhenAll(tasks); } catch (OperationCanceledException) { }
+        _audit.Save();
+        _auditCts.Dispose();
+        _auditCts = null;
+        AuditStopButton.Visibility = Visibility.Collapsed;
+        RebuildTree();
+        ApplyFilter();
+        StatusBar.Text = Loc.I.F("auditDone", ok, bad);
+    }
+
+    void AuditStop_Click(object sender, RoutedEventArgs e) => _auditCts?.Cancel();
+
+    /// <summary>Once a day: is there a newer release on GitHub?</summary>
+    async Task CheckForUpdateAsync()
+    {
+        if (!_s.CheckUpdates || (DateTime.Now - _s.LastUpdateCheck).TotalHours < 20) return;
+        try
+        {
+            var latest = await UpdateCheck.LatestAsync();
+            _s.LastUpdateCheck = DateTime.Now;
+            Storage.SaveSettings(_s);
+            var current = typeof(App).Assembly.GetName().Version ?? new Version(0, 0, 0);
+            if (latest is not { } l || !UpdateCheck.IsNewer(l.Tag, current) || l.Tag == _s.SkippedVersion) return;
+            _updateTag = l.Tag;
+            _updateUrl = l.Url;
+            UpdateText.Text = Loc.I.F("updateAvail", l.Tag);
+            UpdateBanner.Visibility = Visibility.Visible;
+        }
+        catch (Exception) { }   // offline or GitHub busy: try again next time
+    }
+
+    void UpdateGet_Click(object sender, RoutedEventArgs e)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_updateUrl) { UseShellExecute = true }); } catch (Exception) { }
+    }
+
+    void UpdateLater_Click(object sender, RoutedEventArgs e)
+    {
+        _s.SkippedVersion = _updateTag;
+        UpdateBanner.Visibility = Visibility.Collapsed;
+    }
+
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        _auditCts?.Cancel();
         Video.Close();
         Storage.SaveSettings(_s);
         _ud.Save();

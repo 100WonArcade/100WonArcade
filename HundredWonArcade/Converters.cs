@@ -104,3 +104,17 @@ public static class Pictures
         catch (Exception) { return null; }
     }
 }
+
+/// <summary>ROM check result -> coloured dot (nothing until a game has been checked).</summary>
+public sealed class AuditDotConverter : IValueConverter
+{
+    static readonly Brush Good = Freeze(Color.FromRgb(0x2E, 0x9E, 0x5B));
+    static readonly Brush Bad = Freeze(Color.FromRgb(0xE0, 0x8A, 0x00));
+    static readonly Brush Missing = Freeze(Color.FromRgb(0xC7, 0x1F, 0x37));
+    static Brush Freeze(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+    public object Convert(object value, Type t, object p, CultureInfo c) => (value as string) switch
+    {
+        "good" => Good, "bad" => Bad, "missing" => Missing, _ => Brushes.Transparent,
+    };
+    public object ConvertBack(object value, Type t, object p, CultureInfo c) => throw new NotSupportedException();
+}
