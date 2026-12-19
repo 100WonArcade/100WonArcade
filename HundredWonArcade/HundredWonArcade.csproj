@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>HundredWonArcade</RootNamespace>
+    <AssemblyName>HundredWonArcade</AssemblyName>
+    <Product>100 Won Arcade</Product>
+    <Version>0.3.2</Version>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="Fonts\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="backgrounds\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

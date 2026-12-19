@@ -1,0 +1,51 @@
+name: build
+
+# Every push builds and tests the launcher on Windows.
+# Pushing a tag like v0.3.0 also publishes 100WonArcade.zip on the Releases page.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Core tests
+        run: dotnet run --project CoreTest -c Release
+
+      - name: Publish single exe
+        run: >
+          dotnet publish HundredWonArcade/HundredWonArcade.csproj -c Release -r win-x64
+          --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -o dist
+
+      - name: Package
+        shell: pwsh
+        run: |
+          Rename-Item dist/HundredWonArcade.exe 100WonArcade.exe
+          Remove-Item dist/*.pdb -ErrorAction SilentlyContinue
+          Copy-Item 사용설명서.txt dist/
+          Compress-Archive -Path dist/* -DestinationPath 100WonArcade.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 100WonArcade
+          path: 100WonArcade.zip
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: 100WonArcade.zip
+          generate_release_notes: true

@@ -1,0 +1,57 @@
+<?xml version="1.0"?>
+<!DOCTYPE mame [ <!ELEMENT mame (machine+)> ]>
+<mame build="0.289 (mame0289)" debug="no" mameconfig="10">
+  <machine name="neogeo" sourcefile="neogeo/neogeo.cpp" isbios="yes">
+    <description>Neo-Geo MV-6F</description><year>1990</year><manufacturer>SNK</manufacturer>
+    <input players="2" coins="2"/>
+  </machine>
+  <machine name="ym2151" sourcefile="sound/ym2151.cpp" isdevice="yes" runnable="no">
+    <description>Yamaha YM2151</description>
+  </machine>
+  <machine name="bloodbro" sourcefile="tad/bloodbro.cpp">
+    <description>Blood Bros. (set 1)</description>
+    <year>1990</year>
+    <manufacturer>TAD Corporation</manufacturer>
+    <rom name="a.bin" size="1"/>
+    <device_ref name="ym2151"/>
+    <display tag="screen" type="raster" rotate="0" width="256" height="224"/>
+    <input players="2" coins="2" service="yes">
+      <control type="stick" player="1" buttons="2" ways="8"/>
+    </input>
+    <dipswitch name="Coinage"><dipvalue name="1C_1C" value="0"/></dipswitch>
+    <driver status="good" emulation="good" savestate="supported"/>
+  </machine>
+  <machine name="bloodbroa" sourcefile="tad/bloodbro.cpp" cloneof="bloodbro" romof="bloodbro">
+    <description>Blood Bros. (set 2)</description>
+    <year>1990</year>
+    <manufacturer>TAD Corporation</manufacturer>
+    <display tag="screen" type="raster" rotate="0"/>
+    <input players="2" coins="2"><control type="stick"/></input>
+    <driver status="good"/>
+  </machine>
+  <machine name="galaga" sourcefile="namco/galaga.cpp">
+    <description>Galaga (Namco rev. B)</description>
+    <year>1981</year>
+    <manufacturer>Namco</manufacturer>
+    <display tag="screen" type="raster" rotate="90"/>
+    <input players="2" coins="2"><control type="joy" ways="2"/></input>
+    <driver status="good"/>
+  </machine>
+  <machine name="kinst" sourcefile="midway/kinst.cpp">
+    <description>Killer Instinct (v1.5d)</description>
+    <year>1994</year>
+    <manufacturer>Rare / Nintendo</manufacturer>
+    <disk name="kinst" sha1="x" region="ata" index="0"/>
+    <input players="2" coins="2"/>
+    <driver status="imperfect"/>
+  </machine>
+  <machine name="bfm_slot" sourcefile="bfm/x.cpp" ismechanical="yes">
+    <description>Fruit Machine</description><year>1995</year><manufacturer>BFM</manufacturer>
+    <input players="1" coins="6"/>
+  </machine>
+  <machine name="pc_thing" sourcefile="pc/x.cpp">
+    <description>Some Home Computer</description><year>1984</year><manufacturer>Acme</manufacturer>
+    <input players="1"/>
+  </machine>
+  <machine name="empty"/>
+</mame>
